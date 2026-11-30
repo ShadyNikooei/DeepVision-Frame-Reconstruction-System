@@ -1,6 +1,6 @@
 
---- [EVALUATION RESULTS] ---
-Total interpolated frames analyzed: 451
-Average PSNR (Peak Signal-to-Noise Ratio): 28.2630
-Average SSIM (Structural Similarity Index): 0.3346
-Average LPIPS (Learned Perceptual Similarity): 0.6875 (Lower is Better)
+--- [VIMEO-90K BENCHMARK EVALUATION RESULTS] ---
+Total benchmark test sequences analyzed: 1891
+Average PSNR (Peak Signal-to-Noise Ratio): 23.2225 dB
+Average SSIM (Structural Similarity Index): 0.6765
+Average LPIPS (Learned Perceptual Similarity): 0.2617 (Lower is Better)
