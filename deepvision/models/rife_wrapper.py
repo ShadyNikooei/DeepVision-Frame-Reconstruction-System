@@ -14,9 +14,9 @@ The wrapper standardizes the interface to `.interpolate(img0, img1, t)`.
 """
 from __future__ import annotations
 from dataclasses import dataclass
-from pyexpat import model
 from typing import Optional, Callable
 import importlib
+import os
 import torch
 import torch.nn as nn
 
@@ -27,7 +27,6 @@ class DummyAverageInterpolator(nn.Module):
     """
     def forward(self, img0: torch.Tensor, img1: torch.Tensor, t: torch.Tensor) -> torch.Tensor:
         # img0/img1: (1,3,H,W) in [0,1]; t: (1,) in [0,1]
-        # A trivial convex blend – independent of t to keep it simple
         return (img0 + img1) * 0.5
 
 @dataclass
@@ -54,28 +53,29 @@ class RIFEInterpolator:
         module_name, class_name = impl.split(":")
         mod = importlib.import_module(module_name)
         ctor: Callable = getattr(mod, class_name)
-        #model = ctor()
-
-        # Try to load weights if provided (implementation-dependent)
-        #if ckpt_path is not None:
-         #   state = torch.load(ckpt_path, map_location=self.device)
-            # Many repos save as {"state_dict": ...}; support both formats
-          #  state_dict = state.get("state_dict", state)
-           # model.load_state_dict(state_dict, strict=False)
+        
         model = ctor()
-        if hasattr(model, 'load_model'):
-            import os
-            # We only send the parent directory because RIFE itself appends /flownet.pkl
-            model_dir = os.path.dirname(ckpt_path)
-            model.load_model(model_dir)
-        else:
-            state_dict = torch.load(ckpt_path, map_location='cpu')
-            if hasattr(model, 'load_state_dict'):
-                model.load_state_dict(state_dict, strict=False)
-            elif hasattr(model, 'net'):
-                model.net.load_state_dict(state_dict, strict=False)
-        #self.model = model.to(self.device).eval()
+
+        # Load weights safely depending on the repository structure and checkpoint path
+        if ckpt_path is not None:
+            if hasattr(model, 'load_model'):
+                # For standard RIFE repositories that load from a directory containing flownet.pkl
+                model_dir = os.path.dirname(ckpt_path)
+                model.load_model(model_dir)
+            else:
+                # Fallback to standard state_dict loading for custom checkpoints
+                state_dict = torch.load(ckpt_path, map_location='cpu')
+                if isinstance(state_dict, dict):
+                    state_dict = state_dict.get("state_dict", state_dict.get("net", state_dict))
+                
+                if hasattr(model, 'load_state_dict'):
+                    model.load_state_dict(state_dict, strict=False)
+                elif hasattr(model, 'net') and hasattr(model.net, 'load_state_dict'):
+                    model.net.load_state_dict(state_dict, strict=False)
+
         self.model = model
+        
+        # Ensure model is safely moved to the target device and set to evaluation mode
         if hasattr(self.model, 'to'):
             try:
                 self.model = self.model.to(self.device)
@@ -86,6 +86,7 @@ class RIFEInterpolator:
                 self.model.eval()
             except Exception:
                 pass
+                
         return self
 
     @torch.inference_mode()
@@ -100,9 +101,22 @@ class RIFEInterpolator:
         """
         if self.model is None:
             raise RuntimeError("Model not loaded. Call load_pretrained() first.")
-        t_tensor = torch.tensor([t], dtype=torch.float32, device=self.device)
+            
         img0 = img0.to(self.device)
         img1 = img1.to(self.device)
-        out = self.model(img0, img1, t_tensor)
-        # Ensure valid range
+        
+        # Handle Dummy Interpolator separately since it explicitly accepts time tensor 't'
+        if isinstance(self.model, DummyAverageInterpolator):
+            t_tensor = torch.tensor([t], dtype=torch.float32, device=self.device)
+            out = self.model(img0, img1, t_tensor)
+        else:
+            # Real RIFE models typically use the 'inference' method instead of forward during test time
+            if hasattr(self.model, 'inference'):
+                out = self.model.inference(img0, img1)
+            else:
+                # Fallback for custom architectures that accept time 't' directly
+                t_tensor = torch.tensor([t], dtype=torch.float32, device=self.device)
+                out = self.model(img0, img1, t_tensor)
+                
+        # Ensure valid range [0, 1] and return
         return out.clamp(0.0, 1.0)
