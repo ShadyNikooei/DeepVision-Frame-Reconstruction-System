@@ -2,80 +2,164 @@
 
 DeepVision is a **video frame reconstruction pipeline** that supports **three interchangeable interpolation paths** in a single, unified system:
 
-- **Classical CV path**  
+* **Classical CV path**
+
   HSV-based keyframe detection + Farnebäck optical-flow interpolation.
-- **Deep-learning path (RIFE v4.25)**  
+
+* **Deep-learning path (RIFE v4.25)**
+
   High-quality frame interpolation using RIFE as a benchmark model.
-- **Adaptive Switching path (novel)**  
+
+* **Adaptive Switching path (novel)**
+
   Intelligent runtime selection between Classical Flow and RIFE based on motion, optimizing **speed vs. quality**.
 
 The original project was a **classical computer vision B.Sc. project**. All classical capabilities are still available and now wrapped to integrate cleanly with the deep-learning and adaptive pipelines.
 
-
 ## Table of Contents
 
-1. [Recent Changes (Nov 2025)](#recent-changes-nov-2025)  
-2. [Project Overview](#project-overview)  
-3. [B.Sc. Project Summary (Classical CV)](#bsc-project-summary-classical-cv)  
-4. [Folder Structure](#folder-structure)  
-5. [Setup](#setup)  
-6. [Usage & Evaluation](#usage-and-evaluation)  
-7. [Output Backends](#output-backends)  
-8. [Evaluation Protocol (Report-Ready)](#evaluation-report-ready)  
-9. [Troubleshooting](#troubleshooting)  
-10. [Git Hygiene](#git-hygiene)  
-11. [Author](#author)  
+ 1. [Recent Changes (Nov 2025)](#recent-changes-nov-2025)
 
+ 2. [Vimeo-90K Benchmark & Visual Comparison](#vimeo-90k-benchmark--visual-comparison)
+
+ 3. [Project Overview](#project-overview)
+
+ 4. [B.Sc. Project Summary (Classical CV)](#bsc-project-summary-classical-cv)
+
+ 5. [Folder Structure](#folder-structure)
+
+ 6. [Setup](#setup)
+
+ 7. [Usage & Evaluation](#usage-and-evaluation)
+
+ 8. [Output Backends](#output-backends)
+
+ 9. [Evaluation Protocol (Report-Ready)](#evaluation-report-ready)
+
+10. [Troubleshooting](#troubleshooting)
+
+11. [Git Hygiene](#git-hygiene)
+
+12. [Author](#author)
 
 ## Recent Changes (Nov 2025)
 
-- **Adaptive Switching System**
-  - Introduced `AdaptiveInterpolator` for dynamic selection between Classical Flow and RIFE based on estimated motion.
-- **Classical Wrapper Integration**
-  - Added `OpticalFlowInterpolator` (in `optical_flow_wrapper.py`) to integrate the original CV method into the new pipeline.
-- **Evaluation CLI**
-  - Added `deepvision/scripts/eval_interpolator.py` for quantitative metrics (**PSNR, SSIM, LPIPS**) across all methods.
-- **RIFE 4.25 Integration**
-  - Integrated RIFE 4.25 under `train_log/RIFE4_25/`.
-- **Device-Safe Execution**
-  - Replaced hardcoded `.cuda()` calls with `.to(device)` to support **CPU** and **CUDA**.
-- **Import Hygiene**
-  - Converted absolute imports to **package-relative** (e.g., `.flownet`, `.warplayer`) so the model is importable as a package.
-- **Optional Profiling Dependency**
-  - `torchstat` is now **optional** (inference will not fail if it’s missing).
-- **Environment Guidance**
-  - Documented a stable **Python 3.12 + CUDA 12.1** setup (Windows + NVIDIA) and a **CPU fallback**.
-- **CLI Alignment**
-  - Unified runtime flags with Practical-RIFE style:  
-    `--video/--img`, `--output`, `--model`, `--multi`, `--exp`, `--scale`, `--fps`, `--ext`, `--montage`.
-- **Docs Cleanup**
-  - Removed “will use deep learning in the future” wording — **DL interpolation is now implemented and enabled**.
-- **Git Hygiene**
-  - Added ignore patterns for venvs, site-packages, large artifacts (weights, videos, temp folders).
+* **Automated Vimeo-90K Benchmark & Motion Categorization**
 
+  * Added an automated evaluation pipeline that categorizes test triplets into **Low, Medium, and High Motion** tiers using inter-frame MSE percentiles to provide granular **PSNR, SSIM, and LPIPS** breakdowns.
+
+* **Multi-Model Visual Comparison Grids**
+
+  * Added high-resolution (300 DPI PNG & PDF) 5-column visual comparison generation (`Input`, `Custom CV Baseline`, `Raw RIFE`, `Proposed Hybrid`, and `Ground Truth`) for academic reporting.
+
+* **Adaptive Switching System**
+
+  * Introduced `AdaptiveInterpolator` for dynamic selection between Classical Flow and RIFE based on estimated motion.
+
+* **Classical Wrapper Integration**
+
+  * Added `OpticalFlowInterpolator` (in `optical_flow_wrapper.py`) to integrate the original CV method into the new pipeline.
+
+* **Evaluation CLI**
+
+  * Added `deepvision/scripts/eval_interpolator.py` for quantitative metrics (**PSNR, SSIM, LPIPS**) across all methods.
+
+* **RIFE 4.25 Integration**
+
+  * Integrated RIFE 4.25 under `train_log/RIFE4_25/`.
+
+* **Device-Safe Execution**
+
+  * Replaced hardcoded `.cuda()` calls with `.to(device)` to support **CPU** and **CUDA**.
+
+* **Import Hygiene**
+
+  * Converted absolute imports to **package-relative** (e.g., `.flownet`, `.warplayer`) so the model is importable as a package.
+
+* **Optional Profiling Dependency**
+
+  * `torchstat` is now **optional** (inference will not fail if it’s missing).
+
+* **Environment Guidance**
+
+  * Documented a stable **Python 3.12 + CUDA 12.1** setup (Windows + NVIDIA) and a **CPU fallback**.
+
+* **CLI Alignment**
+
+  * Unified runtime flags with Practical-RIFE style:
+
+    `--video/--img`, `--output`, `--model`, `--multi`, `--exp`, `--scale`, `--fps`, `--ext`, `--montage`.
+
+* **Docs Cleanup**
+
+  * Removed “will use deep learning in the future” wording — **DL interpolation is now implemented and enabled**.
+
+* **Git Hygiene**
+
+  * Added ignore patterns for venvs, site-packages, large artifacts (weights, videos, temp folders).
+
+## Vimeo-90K Benchmark & Visual Comparison
+
+To validate the superiority of our proposed hybrid system over both classical baselines and standalone deep-learning models, we evaluate across three tiers on the **Vimeo-90K Triplet Benchmark**:
+
+1. **Custom CV Baseline:** Classical optical flow interpolation (`fix_border=False`).
+
+2. **Raw RIFE (v4.25):** Standalone neural interpolation without hybrid boundary refinements.
+
+3. **Proposed Hybrid Model:** Motion-aware adaptive interpolation with boundary correction (`fix_border=True`).
+
+### Qualitative Visual Results
+
+Below are the 5-column visual comparison samples generated by the evaluation pipeline (`results/paper_figures/`):
+
+#### Sample 1
+![Comparison Sample 1](results/paper_figures/comprehensive_comparison_1.png)
+
+#### Sample 2
+![Comparison Sample 2](results/paper_figures/comprehensive_comparison_2.png)
+
+#### Sample 3
+![Comparison Sample 3](results/paper_figures/comprehensive_comparison_3.png)
+
+#### Sample 4
+![Comparison Sample 4](results/paper_figures/comprehensive_comparison_4.png)
+
+#### Sample 5
+![Comparison Sample 5](results/paper_figures/comprehensive_comparison_5.png)
 
 ## Project Overview
 
 The full pipeline is organized into three major components:
 
-1. **Keyframe Extraction**  
+1. **Keyframe Extraction**
+
    Detects salient frames using HSV differences + weighted moving average + statistical thresholding.
 
-2. **Incomplete Video Generation**  
+2. **Incomplete Video Generation**
+
    Simulates missing frames by dropping every other frame (models transmission loss / low FPS).
 
 3. **Frame Reconstruction via Interpolation**
-   - **Classical Wrapper (Updated)**  
-     Original Farnebäck optical flow + hybrid interpolation, now wrapped in  
-     `deepvision/models/optical_flow_wrapper.py` for direct integration and comparison.
-   - **Deep Learning (RIFE v4.25)**  
-     Serves as the **high-accuracy benchmark** for frame interpolation.
-   - **Adaptive Switching System (New)**  
-     An intelligent system that **dynamically switches** between:
-       - fast Classical Wrapper (low motion), and  
-       - accurate RIFE model (high motion)  
-     to optimize both **runtime and quality**.
 
+   * **Classical Wrapper (Updated)**
+
+     Original Farnebäck optical flow + hybrid interpolation, now wrapped in
+
+     `deepvision/models/optical_flow_wrapper.py` for direct integration and comparison.
+
+   * **Deep Learning (RIFE v4.25)**
+
+     Serves as the **high-accuracy benchmark** for frame interpolation.
+
+   * **Adaptive Switching System (New)**
+
+     An intelligent system that **dynamically switches** between:
+
+     * fast Classical Wrapper (low motion), and
+
+     * accurate RIFE model (high motion)
+
+       to optimize both **runtime and quality**.
 
 ## B.Sc. Project Summary (Classical CV)
 
@@ -83,30 +167,43 @@ This is a brief, self-contained recap of the original **Bachelor’s** project (
 
 ### Components
 
-- **Keyframe Extraction**
-  - HSV-based frame differences  
-  - Smoothed via weighted moving average  
-  - Statistical thresholding to select keyframes
-- **Incomplete Video Generation**
-  - Drops every other frame to emulate packet loss / low-FPS capture.
-- **Frame Reconstruction (Classical)**
-  - Farnebäck optical flow  
-  - **Hybrid interpolation**:
-    - fast `cv2.remap` warping
-    - SciPy `RegularGridInterpolator` for edge/boundary corrections
+* **Keyframe Extraction**
+
+  * HSV-based frame differences
+
+  * Smoothed via weighted moving average
+
+  * Statistical thresholding to select keyframes
+
+* **Incomplete Video Generation**
+
+  * Drops every other frame to emulate packet loss / low-FPS capture.
+
+* **Frame Reconstruction (Classical)**
+
+  * Farnebäck optical flow
+
+  * **Hybrid interpolation**:
+
+    * fast `cv2.remap` warping
+
+    * SciPy `RegularGridInterpolator` for edge/boundary corrections
 
 ### Classical Methodology
 
-- HSV analysis for frame similarity  
-- Optical flow for motion estimation  
-- Hybrid interpolation for **accuracy & speed**  
+* HSV analysis for frame similarity
+
+* Optical flow for motion estimation
+
+* Hybrid interpolation for **accuracy & speed**
 
 > **Note:** The original architecture explicitly anticipated future deep-learning integration. No neural models were used in the initial B.Sc. version.
 
 ### Classical Output Backends
 
-- **OpenCV-based**: fast `.mp4` output  
-- **ImageIO-based**: flexible formats (`.gif`, `.webm`, …), configurable via a flag in code.
+* **OpenCV-based**: fast `.mp4` output
+
+* **ImageIO-based**: flexible formats (`.gif`, `.webm`, …), configurable via a flag in code.
 
 ### Minimal Classical-Only Folder Structure
 
@@ -129,11 +226,15 @@ python main.py
 
 ### Classical Requirements
 
-- Python ≥ 3.7  
-- OpenCV  
-- NumPy  
-- SciPy  
-- ImageIO  
+* Python ≥ 3.7
+
+* OpenCV
+
+* NumPy
+
+* SciPy
+
+* ImageIO
 
 Install via:
 
@@ -143,15 +244,17 @@ pip install -r requirements.txt
 
 ### Applications & AI-Oriented Dataset Prep
 
-- Recover damaged/incomplete streams; frame-rate upscaling (e.g., 30→60 fps).
-- Summarization via keyframes; temporally consistent preprocessing for ML.
-- Great for preparing datasets for **action recognition, gesture detection, temporal segmentation, video captioning**.
+* Recover damaged/incomplete streams; frame-rate upscaling (e.g., 30→60 fps).
+
+* Summarization via keyframes; temporally consistent preprocessing for ML.
+
+* Great for preparing datasets for **action recognition, gesture detection, temporal segmentation, video captioning**.
 
 ### Future Plans (from original scope)
 
-- Add DL-based interpolation (e.g., **RIFE**, **Super SloMo**), real-time restoration.
-- Evaluate on challenging real-world datasets.
+* Add DL-based interpolation (e.g., **RIFE**, **Super SloMo**), real-time restoration.
 
+* Evaluate on challenging real-world datasets.
 
 ## Folder Structure (full, with RIFE)
 
@@ -177,6 +280,9 @@ project/
 │   └── scripts/
 │       ├── eval_interpolator.py        # CLI for PSNR/SSIM/LPIPS vs. Ground Truth.
 │       └── infer_video.py              # Main CLI for interpolation (Flow, RIFE, Adaptive).
+├── results/
+│   ├── evaluation_results.txt          # Automated Vimeo-90K quantitative metrics report
+│   └── paper_figures/                  # High-DPI PNG & PDF 5-column visual comparisons
 ├── train_log/
 │   └── RIFE4_25/                       # RIFE v4.25 package (model, flownet, warplayer, loss, etc.)
 └── output/ | vid_out/ | temp/          # Results and temporary assets
@@ -184,39 +290,53 @@ project/
 
 > The classical layout above follows the original project organization; RIFE was added as a drop-in interpolator without removing the CV path.
 
-
 ## Setup
 
 ### Option A — GPU (Windows, NVIDIA)
 
 1. Create a **Python 3.12** virtual environment and upgrade `pip`.
+
 2. Install **PyTorch CUDA 12.1** wheels (torch / torchvision / torchaudio) for:
-   - `cp312`
-   - `win_amd64`
+
+   * `cp312`
+
+   * `win_amd64`
+
 3. Install core dependencies:
-   - `opencv-python`
-   - `numpy`
-   - `tqdm`
-   - `scikit-video`
-   - `imageio`
-   - `imageio-ffmpeg`
-   - `moviepy`
-   - `pytorch-msssim`
-   - **`lpips`**
+
+   * `opencv-python`
+
+   * `numpy`
+
+   * `tqdm`
+
+   * `scikit-video`
+
+   * `imageio`
+
+   * `imageio-ffmpeg`
+
+   * `moviepy`
+
+   * `pytorch-msssim`
+
+   * **`lpips`**
+
 4. (Optional) Install profiling dependency:
+
    ```bash
    pip install torchstat
    ```
 
 > If `torch.cuda.is_available()` returns `False`, update your NVIDIA driver to a **CUDA 12.1–compatible** version.
 
-
 ### Option B — CPU (Fallback)
 
-1. Create a virtual environment (any supported OS).  
-2. Install **CPU-only** wheels of `torch`, `torchvision`, `torchaudio` from PyPI.  
-3. Install the same core dependencies as above, including `lpips`.
+1. Create a virtual environment (any supported OS).
 
+2. Install **CPU-only** wheels of `torch`, `torchvision`, `torchaudio` from PyPI.
+
+3. Install the same core dependencies as above, including `lpips`.
 
 ## Usage and Evaluation
 
@@ -233,8 +353,6 @@ python computer_vision_/make_incomplete_video.py \
     --loss-pattern periodic \
     --loss-ratio 0.5
 ```
-
----
 
 ### 2. Execution Modes (Using `infer_video.py`)
 
@@ -293,68 +411,91 @@ python deepvision/scripts/eval_interpolator.py \
 
 This script compares each test video against the **ground-truth original** and reports metrics suitable for inclusion in your final report.
 
-
 ## Output Backends
 
 You can configure which backend to use inside the code:
 
-- **OpenCV-based**
-  - Fast `.mp4` export  
-  - Good default for most platforms
-- **ImageIO-based**
-  - Flexible export formats: `.gif`, `.webm`, etc.  
-  - Useful for web demos or visualizations
+* **OpenCV-based**
 
+  * Fast `.mp4` export
+
+  * Good default for most platforms
+
+* **ImageIO-based**
+
+  * Flexible export formats: `.gif`, `.webm`, etc.
+
+  * Useful for web demos or visualizations
 
 ## Evaluation (Report-Ready)
 
 For a thorough evaluation, compute:
 
-- **PSNR / SSIM**  
-  - On a held-out clip  
-  - Average across frames  
-- **LPIPS**  
-  - Perceptual similarity (lower is better)  
-- **Temporal Consistency**
-  - SSIM/LPIPS across time to expose flicker or jitter  
-- **Runtime & Memory**
-  - Frames per second (FPS)  
-  - Peak VRAM usage  
+* **PSNR / SSIM**
+
+  * On a held-out clip
+
+  * Average across frames
+
+* **LPIPS**
+
+  * Perceptual similarity (lower is better)
+
+* **Temporal Consistency**
+
+  * SSIM/LPIPS across time to expose flicker or jitter
+
+* **Runtime & Memory**
+
+  * Frames per second (FPS)
+
+  * Peak VRAM usage
 
 Recommended experimental grid:
 
-- **Scale**: `{1.0, 0.5, 0.25}`  
-- **Multi-factor (`--multi`)**: `{2, 3, 4}`  
-- **Device**: CPU vs. CUDA
+* **Scale**: `{1.0, 0.5, 0.25}`
+
+* **Multi-factor (`--multi`)**: `{2, 3, 4}`
+
+* **Device**: CPU vs. CUDA
 
 Suggested table columns for the report:
 
 > `Resolution | Scale | Factor | Device | PSNR | SSIM | LPIPS | FPS | Peak VRAM`
 
-
 ## Troubleshooting
 
-- **`Torch not compiled with CUDA`**
-  - You likely installed CPU-only wheels.  
-  - Install CUDA 12.1 wheels for PyTorch, or run explicitly in CPU mode.
+* **`Torch not compiled with CUDA`**
 
-- **`ModuleNotFoundError: torchstat`**
-  - `torchstat` is optional.  
-  - Either install it:
+  * You likely installed CPU-only wheels.
+
+  * Install CUDA 12.1 wheels for PyTorch, or run explicitly in CPU mode.
+
+* **`ModuleNotFoundError: torchstat`**
+
+  * `torchstat` is optional.
+
+  * Either install it:
+
     ```bash
     pip install torchstat
     ```
+
     or keep profiling features disabled.
 
-- **Laptop restarts / thermal throttling**
-  - Reduce `--scale` to `0.5` or `0.25`.  
-  - Process shorter clips.  
-  - Improve cooling and update NVIDIA drivers.
+* **Laptop restarts / thermal throttling**
 
-- **PowerShell starts Microsoft Store Python**
-  - Disable App Execution Aliases in Windows settings,  
-  - or call the venv’s Python directly (e.g., `.\.venv\Scripts\python.exe`).
+  * Reduce `--scale` to `0.5` or `0.25`.
 
+  * Process shorter clips.
+
+  * Improve cooling and update NVIDIA drivers.
+
+* **PowerShell starts Microsoft Store Python**
+
+  * Disable App Execution Aliases in Windows settings,
+
+  * or call the venv’s Python directly (e.g., `.\.venv\Scripts\python.exe`).
 
 ## Git Hygiene
 
@@ -378,20 +519,24 @@ temp/                   # generated/temporary folders
 
 If you previously embedded a nested repo (e.g., `Practical-RIFE` inside this project):
 
-- **Vendor** it: remove the inner `.git` folder  
-  **or**
-- Add it as a **git submodule** instead.
+* **Vendor** it: remove the inner `.git` folder
 
+  **or**
+
+* Add it as a **git submodule** instead.
 
 ## Author
 
-**Shady Nikooei**  
-Final-Year B.Sc. Student in Computer Engineering  
+**Shady Nikooei**
+
+Final-Year B.Sc. Student in Computer Engineering
 
 This project now combines:
 
-- **Classical Computer Vision**,  
-- **RIFE-based Deep Interpolation**, and  
-- a **novel Adaptive Switching System**  
+* **Classical Computer Vision**,
+
+* **RIFE-based Deep Interpolation**, and
+
+* a **novel Adaptive Switching System**
 
 into one cohesive, extensible frame reconstruction pipeline.
