@@ -30,12 +30,12 @@ class AdaptiveInterpolator(torch.nn.Module):
         # Set the processing device (CPU or GPU) based on RIFE model settings
         self.device = self.rife.device if self.rife.device else 'cpu'
         
-        print(f"Adaptive switch threshold set to: {self.motion_threshold} (Mean Flow Magnitude)")
+        print(f"Adaptive switch threshold set to: {self.motion_threshold} (95th Percentile Flow Magnitude)")
 
     def forward(self, img0: torch.Tensor, img1: torch.Tensor, t: torch.Tensor) -> torch.Tensor:
         """
         Main Decision Logic:
-        First estimates the motion, then executes the appropriate model.
+        First estimates the motion using robust percentiles, then executes the appropriate model.
         """
         # --- Step 1: Rapid Motion Estimation ---
         
@@ -48,25 +48,24 @@ class AdaptiveInterpolator(torch.nn.Module):
         gray1 = cv2.cvtColor(img1_bgr_np, cv2.COLOR_BGR2GRAY)
         
         # Use Gunnar Farneback algorithm to calculate the optical flow field
-        # (Parameters are tuned for high speed)
         flow = cv2.calcOpticalFlowFarneback(gray0, gray1, None, 0.5, 1, 15, 2, 5, 1.2, 0)
         
         # Calculate the magnitude of the motion vector for each pixel
         flow_mag = np.sqrt(flow[..., 0]**2 + flow[..., 1]**2)
         
-        # Calculate the mean motion magnitude across the entire image
-        mean_flow_mag = np.mean(flow_mag)
+        # Use the 95th percentile instead of mean to prevent static background 
+        # from diluting the motion metric of fast-moving objects.
+        motion_metric = np.percentile(flow_mag, 95)
         
         # --- Step 2: Decision and Execution ---
         
-        if mean_flow_mag < self.motion_threshold:
+        if motion_metric < self.motion_threshold:
             # Case 1: Low Motion
             # Use the Classical Method -> Saves resources and time
             return self.flow_classic(img0, img1, t)
         else:
             # Case 2: High Motion
             # Use the RIFE Neural Network -> Higher accuracy for non-linear movements
-            # Note: Inputs must be moved to the device (GPU)
             return self.rife.interpolate(img0.to(self.device), img1.to(self.device), t=t.item())
 
     def interpolate(self, img0, img1, t=0.5):
@@ -75,8 +74,5 @@ class AdaptiveInterpolator(torch.nn.Module):
         This function is called by the 'infer_video.py' script.
         Its task is to convert the scalar time 't' into the appropriate tensor format and call forward().
         """
-        # Convert the float time value to a PyTorch tensor
         t_tensor = torch.tensor([t], dtype=torch.float32, device=self.device)
-        
-        # specific call to the main processing function
         return self.forward(img0, img1, t_tensor)

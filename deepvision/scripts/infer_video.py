@@ -20,6 +20,7 @@ def main():
     # Innovation arguments (Flow / Adaptive Switch)
     p.add_argument('--adaptive', action='store_true', help='Use the Adaptive Interpolator (Flow vs. RIFE).') 
     p.add_argument('--use-flow', action='store_true', help='Use only the classic Optical Flow Interpolator.') 
+    p.add_argument('--motion-threshold', type=float, default=5.0, help='Motion magnitude threshold for adaptive switching.')
     
     p.add_argument('--seed', type=int, default=42)
     args = p.parse_args()
@@ -32,18 +33,15 @@ def main():
     # ------------------ Interpolator Selection Logic ------------------
     if args.use_flow:
         print("Using pure Classic Optical Flow Interpolator (your method)...")
-        # Use user's pure Optical Flow method
         interpolator = OpticalFlowInterpolator().load_pretrained()
     elif args.adaptive:
-        print("Using the Adaptive Switching System (Flow / RIFE)...")
-        # Use the smart adaptive system
+        print(f"Using the Adaptive Switching System (Flow / RIFE) with threshold={args.motion_threshold}...")
         interpolator = AdaptiveInterpolator(
             rife_impl=args.impl, 
             rife_ckpt=args.ckpt, 
-            motion_threshold=5.0 # Customizable motion threshold
+            motion_threshold=args.motion_threshold
         )
     else:
-        # Default mode: Use RIFE (or Dummy Interpolator if no implementation is specified)
         print("Using RIFE (Deep Learning) or Dummy Interpolator...")
         interpolator = RIFEInterpolator().load_pretrained(impl=args.impl, ckpt_path=args.ckpt)
     # ---------------------------------------------------------------------
