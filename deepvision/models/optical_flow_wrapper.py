@@ -24,7 +24,7 @@ except ImportError:
     try:
         from computer_vision.hybrid_optical_flow_interpolation import hybrid_optical_flow_interpolation
     except ImportError:
-        from computer_vision.hybrid_optical_flow_interpolation import hybrid_optical_flow_interpolation
+        from computer_vision_.hybrid_optical_flow_interpolation import hybrid_optical_flow_interpolation
 
 from deepvision.pipelines.interpolate import t_to_bgr_uint8, bgr_uint8_to_t
 
