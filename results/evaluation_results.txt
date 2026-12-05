@@ -1,0 +1,11 @@
+
+--- [VIMEO-90K BENCHMARK EVALUATION RESULTS] ---
+Total benchmark test sequences analyzed: 1891
+Overall Average PSNR: 23.2212 dB
+Overall Average SSIM: 0.6764
+Overall Average LPIPS: 0.2618 (Lower is Better)
+
+--- [PERFORMANCE BREAKDOWN BY MOTION LEVEL] ---
+-> Low_Motion (624 samples): PSNR=27.67 dB, SSIM=0.8217, LPIPS=0.1998
+-> Medium_Motion (624 samples): PSNR=23.00 dB, SSIM=0.6935, LPIPS=0.2552
+-> High_Motion (643 samples): PSNR=19.11 dB, SSIM=0.5188, LPIPS=0.3283
