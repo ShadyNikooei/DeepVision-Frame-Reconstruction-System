@@ -46,13 +46,16 @@ class AdaptiveInterpolator(torch.nn.Module):
         # Calculate optical flow field using Gunnar Farneback algorithm
         flow = cv2.calcOpticalFlowFarneback(gray0, gray1, None, 0.5, 1, 15, 2, 5, 1.2, 0)
         flow_mag = np.sqrt(flow[..., 0]**2 + flow[..., 1]**2)
+
+        # --- Smooth flow magnitude to filter out outlier noise ---
+        flow_mag = cv2.GaussianBlur(flow_mag, (5, 5), 0)
         
         # --- Step 2: Dynamic Autonomous Threshold Calculation ---
         median_motion = np.median(flow_mag)
         p95_motion = np.percentile(flow_mag, 95)
         
         # Dynamic threshold: adaptive baseline scaling from the scene's own motion distribution
-        dynamic_threshold = median_motion + 0.3 * (p95_motion - median_motion)
+        dynamic_threshold = median_motion + 0.15 * (p95_motion - median_motion)
         
         # Target metric for decision (95th percentile representing fast-moving objects)
         motion_metric = p95_motion
