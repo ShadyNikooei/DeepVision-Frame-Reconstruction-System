@@ -117,7 +117,7 @@ class AdaptiveInterpolator(torch.nn.Module):
             pred_adaptive = self.flow_classic(img0, img1, t)
         else:
             chosen_model = "RIFE_Neural_Network"
-            pred_adaptive = self.rife.interpolate(img0.to(self.device), img1.to(self.device), t=t.item())
+            pred_adaptive = self.rife.interpolate(img0.to(self.device), img1.to(self.device), t=0.5)
 
         # --- Silent File Logging ---
         with open(self.log_path, "a", encoding="utf-8") as f:
@@ -131,7 +131,7 @@ class AdaptiveInterpolator(torch.nn.Module):
             # Reuse already computed output and run the complementary model for fair 3-way comparison
             if chosen_model == "Optical_Flow_Classic":
                 pred_classic = pred_adaptive
-                pred_rife = self.rife.interpolate(img0.to(self.device), img1.to(self.device), t=t.item())
+                pred_rife = self.rife.interpolate(img0.to(self.device), img1.to(self.device), t=0.5)
             else:
                 pred_rife = pred_adaptive
                 pred_classic = self.flow_classic(img0, img1, t)
