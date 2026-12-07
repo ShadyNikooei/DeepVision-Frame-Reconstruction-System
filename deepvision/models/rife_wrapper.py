@@ -37,66 +37,47 @@ class RIFEInterpolator:
         self.device = self.device or ("cuda" if torch.cuda.is_available() else "cpu")
         self.model: Optional[nn.Module] = None
 
-    def load_pretrained(self, impl: Optional[str] = None, ckpt_path: Optional[str] = None) -> "RIFEInterpolator":
-        """Load a real RIFE model (preferred) or fall back to the dummy interpolator.
+    def load_pretrained(self, impl: str, ckpt_path: str):
+        """Load pretrained weights into the RIFE model instance."""
+        # Automatically select device (CUDA if available, otherwise CPU with fallback handling)
+        self.device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
+        
+        # If CUDA is strictly required by the underlying RIFE repository, warn the user
+        if not torch.cuda.is_available():
+            print("[WARNING] CUDA is not available. Some RIFE implementations may fail on CPU.")
 
-        Args:
-            impl: A string like "package.sub.module:ClassName" that constructs the model.
-            ckpt_path: Optional path to a checkpoint file (depends on the chosen implementation).
-        """
-        if impl is None:
-            # Fallback: dummy interpolator (so the pipeline runs even without DL)
-            self.model = DummyAverageInterpolator().to(self.device).eval()
-            return self
-
-        # Dynamically import the user's chosen RIFE implementation
-        # Dynamically import the user's chosen RIFE implementation
         module_name, class_name = impl.split(":")
         mod = importlib.import_module(module_name)
         ctor: Callable = getattr(mod, class_name)
         
         try:
+            # Instantiate the RIFE model
             model = ctor()
+            
+            # Move model to device and load checkpoint weights
+            model = model.to(self.device)
+            
+            if ckpt_path:
+                checkpoint = torch.load(ckpt_path, map_location=self.device)
+                if 'model_state_dict' in checkpoint:
+                    model.load_state_dict(checkpoint['model_state_dict'])
+                elif 'state_dict' in checkpoint:
+                    model.load_state_dict(checkpoint['state_dict'])
+                else:
+                    model.load_state_dict(checkpoint)
+                    
+            model.eval()
+            self.model = model
+            
         except Exception as e:
-            # Print full exception details for debugging the RIFE constructor
             import traceback
             traceback.print_exc()
             raise RuntimeError(f"Failed during RIFE constructor instantiation for {impl}. Error: {e}")
-        
-        model = ctor()
-
-        # Load weights safely depending on the repository structure and checkpoint path
-        if ckpt_path is not None:
-            if hasattr(model, 'load_model'):
-                # For standard RIFE repositories that load from a directory containing flownet.pkl
-                model_dir = os.path.dirname(ckpt_path)
-                model.load_model(model_dir)
-            else:
-                # Fallback to standard state_dict loading for custom checkpoints
-                state_dict = torch.load(ckpt_path, map_location='cpu')
-                if isinstance(state_dict, dict):
-                    state_dict = state_dict.get("state_dict", state_dict.get("net", state_dict))
-                
-                if hasattr(model, 'load_state_dict'):
-                    model.load_state_dict(state_dict, strict=False)
-                elif hasattr(model, 'net') and hasattr(model.net, 'load_state_dict'):
-                    model.net.load_state_dict(state_dict, strict=False)
-
-        self.model = model
-        
-        # Ensure model is safely moved to the target device and set to evaluation mode
-        if hasattr(self.model, 'to'):
-            try:
-                self.model = self.model.to(self.device)
-            except Exception:
-                pass
-        if hasattr(self.model, 'eval'):
-            try:
-                self.model.eval()
-            except Exception:
-                pass
-                
+            
         return self
+       
+
+
 
     @torch.inference_mode()
     def interpolate(self, img0: torch.Tensor, img1: torch.Tensor, t: float = 0.5) -> torch.Tensor:
