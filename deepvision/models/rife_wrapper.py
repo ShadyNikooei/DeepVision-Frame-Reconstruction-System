@@ -108,7 +108,7 @@ class RIFEInterpolator:
         # Handle Dummy Interpolator separately since it explicitly accepts time tensor 't'
         if isinstance(self.model, DummyAverageInterpolator):
             t_tensor = torch.tensor([t], dtype=torch.float32, device=self.device)
-            out = self.model(img0, img1, t_tensor)
+            out = self.model.forward(img0, img1, t_tensor)
         else:
             # Real RIFE models use the 'inference' method with scale parameter
             if hasattr(self.model, 'inference'):
