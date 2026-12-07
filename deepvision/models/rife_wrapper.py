@@ -58,6 +58,9 @@ class RIFEInterpolator:
         try:
             model = ctor()
         except Exception as e:
+            # Print full exception details for debugging the RIFE constructor
+            import traceback
+            traceback.print_exc()
             raise RuntimeError(f"Failed during RIFE constructor instantiation for {impl}. Error: {e}")
         
         model = ctor()
