@@ -20,14 +20,14 @@ import os
 import torch
 import torch.nn as nn
 
-#class DummyAverageInterpolator(nn.Module):
-  #  """A non-DL baseline to validate the pipeline.
-   # It simply averages the two input frames in RGB space.
-    #DO NOT use for results – just to check the I/O path works.
-    #"""
-   # def forward(self, img0: torch.Tensor, img1: torch.Tensor, t: torch.Tensor) -> torch.Tensor:
-    #    # img0/img1: (1,3,H,W) in [0,1]; t: (1,) in [0,1]
-     #   return (img0 + img1) * 0.5
+class DummyAverageInterpolator(nn.Module):
+    """A non-DL baseline to validate the pipeline.
+    It simply averages the two input frames in RGB space.
+    DO NOT use for results – just to check the I/O path works.
+    """
+    def forward(self, img0: torch.Tensor, img1: torch.Tensor, t: torch.Tensor) -> torch.Tensor:
+        # img0/img1: (1,3,H,W) in [0,1]; t: (1,) in [0,1]
+        return (img0 + img1) * 0.5
 
 @dataclass
 class RIFEInterpolator:
@@ -44,10 +44,10 @@ class RIFEInterpolator:
             impl: A string like "package.sub.module:ClassName" that constructs the model.
             ckpt_path: Optional path to a checkpoint file (depends on the chosen implementation).
         """
-       # if impl is None:
-        #    # Fallback: dummy interpolator (so the pipeline runs even without DL)
-         #   self.model = DummyAverageInterpolator().to(self.device).eval()
-          #  return self
+        if impl is None:
+            # Fallback: dummy interpolator (so the pipeline runs even without DL)
+            self.model = DummyAverageInterpolator().to(self.device).eval()
+            return self
 
         # Dynamically import the user's chosen RIFE implementation
         module_name, class_name = impl.split(":")
@@ -106,17 +106,20 @@ class RIFEInterpolator:
         img1 = img1.to(self.device)
         
         # Handle Dummy Interpolator separately since it explicitly accepts time tensor 't'
-        #if isinstance(self.model, DummyAverageInterpolator):
-         #   t_tensor = torch.tensor([t], dtype=torch.float32, device=self.device)
-          #  out = self.model(img0, img1, t_tensor)
-        #else:
-        # Real RIFE models typically use the 'inference' method instead of forward during test time
-        if hasattr(self.model, 'inference'):
-            out = self.model.inference(img0, img1)
-        else:
-            # Fallback for custom architectures that accept time 't' directly
+        if isinstance(self.model, DummyAverageInterpolator):
             t_tensor = torch.tensor([t], dtype=torch.float32, device=self.device)
             out = self.model(img0, img1, t_tensor)
+        else:
+            # Real RIFE models use the 'inference' method with scale parameter
+            if hasattr(self.model, 'inference'):
+                # Practical_RIFE standard inference signature: inference(img0, img1, scale=1)
+                try:
+                    out = self.model.inference(img0, img1, scale=1)
+                except TypeError:
+                    # Fallback if scale argument is not accepted by custom wrapper version
+                    out = self.model.inference(img0, img1)
+            else:
+                raise RuntimeError("Loaded RIFE model instance does not have an 'inference' method.")
                 
         # Ensure valid range [0, 1] and return
         return out.clamp(0.0, 1.0)
