@@ -44,10 +44,10 @@ class RIFEInterpolator:
             impl: A string like "package.sub.module:ClassName" that constructs the model.
             ckpt_path: Optional path to a checkpoint file (depends on the chosen implementation).
         """
-        if impl is None:
-            # Fallback: dummy interpolator (so the pipeline runs even without DL)
-            self.model = DummyAverageInterpolator().to(self.device).eval()
-            return self
+       # if impl is None:
+        #    # Fallback: dummy interpolator (so the pipeline runs even without DL)
+         #   self.model = DummyAverageInterpolator().to(self.device).eval()
+          #  return self
 
         # Dynamically import the user's chosen RIFE implementation
         module_name, class_name = impl.split(":")
