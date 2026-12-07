@@ -108,24 +108,61 @@ class RIFEInterpolator:
         if self.model is None:
             raise RuntimeError("Model not loaded. Call load_pretrained() first.")
             
+        # Move input tensors to the configured computing device
         img0 = img0.to(self.device)
         img1 = img1.to(self.device)
         
-        # Handle Dummy Interpolator separately since it explicitly accepts time tensor 't'
+        # 1. Handle Dummy Interpolator separately (supports explicit time tensor 't')
         if isinstance(self.model, DummyAverageInterpolator):
             t_tensor = torch.tensor([t], dtype=torch.float32, device=self.device)
             out = self.model.forward(img0, img1, t_tensor)
         else:
-            # Real RIFE models use the 'inference' method with scale parameter
-            if hasattr(self.model, 'inference'):
-                # Practical_RIFE standard inference signature: inference(img0, img1, scale=1)
-                try:
-                    out = self.model.inference(img0, img1, scale=1)
-                except TypeError:
-                    # Fallback if scale argument is not accepted by custom wrapper version
-                    out = self.model.inference(img0, img1)
-            else:
-                raise RuntimeError("Loaded RIFE model instance does not have an 'inference' method.")
-                
-        # Ensure valid range [0, 1] and return
+            out = None
+            tried_methods = []
+            
+            # 2. Try standard RIFE execution methods dynamically
+            for method_name in ['inference', 'update', 'forward']:
+                if hasattr(self.model, method_name):
+                    method = getattr(self.model, method_name)
+                    if callable(method):
+                        try:
+                            tried_methods.append(method_name)
+                            # Attempt execution with scale parameter
+                            out = method(img0, img1, scale=1)
+                            break
+                        except TypeError:
+                            try:
+                                # Fallback execution without scale parameter
+                                out = method(img0, img1)
+                                break
+                            except Exception:
+                                pass
+                        except Exception:
+                            pass
+
+            # 3. Check inner sub-modules (e.g., .net, .flownet) if the main model method failed
+            if out is None:
+                for sub_attr in ['net', 'flownet', 'model']:
+                    if hasattr(self.model, sub_attr):
+                        sub_model = getattr(self.model, sub_attr)
+                        for method_name in ['inference', 'forward', 'update']:
+                            if hasattr(sub_model, method_name):
+                                try:
+                                    tried_methods.append(f"{sub_attr}.{method_name}")
+                                    out = getattr(sub_model, method_name)(img0, img1)
+                                    break
+                                except Exception:
+                                    pass
+                        if out is not None:
+                            break
+
+            # 4. Raise error with detailed diagnostics if all methods fail
+            if out is None:
+                available_attrs = [attr for attr in dir(self.model) if not attr.startswith('_')]
+                raise RuntimeError(
+                    f"Could not find a working execution method on RIFE model. "
+                    f"Tried methods: {tried_methods}. Available attributes: {available_attrs}"
+                )
+
+        # Ensure valid pixel value range [0, 1] and return the output tensor
         return out.clamp(0.0, 1.0)
