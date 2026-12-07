@@ -50,9 +50,15 @@ class RIFEInterpolator:
             return self
 
         # Dynamically import the user's chosen RIFE implementation
+        # Dynamically import the user's chosen RIFE implementation
         module_name, class_name = impl.split(":")
         mod = importlib.import_module(module_name)
         ctor: Callable = getattr(mod, class_name)
+        
+        try:
+            model = ctor()
+        except Exception as e:
+            raise RuntimeError(f"Failed during RIFE constructor instantiation for {impl}. Error: {e}")
         
         model = ctor()
 
