@@ -20,14 +20,14 @@ import os
 import torch
 import torch.nn as nn
 
-class DummyAverageInterpolator(nn.Module):
-    """A non-DL baseline to validate the pipeline.
-    It simply averages the two input frames in RGB space.
-    DO NOT use for results – just to check the I/O path works.
-    """
-    def forward(self, img0: torch.Tensor, img1: torch.Tensor, t: torch.Tensor) -> torch.Tensor:
-        # img0/img1: (1,3,H,W) in [0,1]; t: (1,) in [0,1]
-        return (img0 + img1) * 0.5
+#class DummyAverageInterpolator(nn.Module):
+  #  """A non-DL baseline to validate the pipeline.
+   # It simply averages the two input frames in RGB space.
+    #DO NOT use for results – just to check the I/O path works.
+    #"""
+   # def forward(self, img0: torch.Tensor, img1: torch.Tensor, t: torch.Tensor) -> torch.Tensor:
+    #    # img0/img1: (1,3,H,W) in [0,1]; t: (1,) in [0,1]
+     #   return (img0 + img1) * 0.5
 
 @dataclass
 class RIFEInterpolator:
@@ -106,17 +106,17 @@ class RIFEInterpolator:
         img1 = img1.to(self.device)
         
         # Handle Dummy Interpolator separately since it explicitly accepts time tensor 't'
-        if isinstance(self.model, DummyAverageInterpolator):
+        #if isinstance(self.model, DummyAverageInterpolator):
+         #   t_tensor = torch.tensor([t], dtype=torch.float32, device=self.device)
+          #  out = self.model(img0, img1, t_tensor)
+        #else:
+        # Real RIFE models typically use the 'inference' method instead of forward during test time
+        if hasattr(self.model, 'inference'):
+            out = self.model.inference(img0, img1)
+        else:
+            # Fallback for custom architectures that accept time 't' directly
             t_tensor = torch.tensor([t], dtype=torch.float32, device=self.device)
             out = self.model(img0, img1, t_tensor)
-        else:
-            # Real RIFE models typically use the 'inference' method instead of forward during test time
-            if hasattr(self.model, 'inference'):
-                out = self.model.inference(img0, img1)
-            else:
-                # Fallback for custom architectures that accept time 't' directly
-                t_tensor = torch.tensor([t], dtype=torch.float32, device=self.device)
-                out = self.model(img0, img1, t_tensor)
                 
         # Ensure valid range [0, 1] and return
         return out.clamp(0.0, 1.0)
