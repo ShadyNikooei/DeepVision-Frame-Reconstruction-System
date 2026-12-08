@@ -53,20 +53,40 @@ class RIFEInterpolator:
         try:
             # Instantiate the RIFE model
             model = ctor()
-            
-            # Move model to device and load checkpoint weights
-            model = model.to(self.device)
-            
+            self.device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
+
+            # Move model or its inner sub-modules to target device
+            if hasattr(model, "to") and callable(model.to):
+                model = model.to(self.device)
+            else:
+                for attr_name in ("flownet", "net", "vgg", "model"):
+                    sub = getattr(model, attr_name, None)
+                    if sub is not None and hasattr(sub, "to") and callable(sub.to):
+                        setattr(model, attr_name, sub.to(self.device))
+                if hasattr(model, "device"):
+                    model.device = self.device
+
             if ckpt_path:
                 checkpoint = torch.load(ckpt_path, map_location=self.device)
-                if 'model_state_dict' in checkpoint:
-                    model.load_state_dict(checkpoint['model_state_dict'])
-                elif 'state_dict' in checkpoint:
-                    model.load_state_dict(checkpoint['state_dict'])
+                if isinstance(checkpoint, dict):
+                    state_dict = (
+                        checkpoint.get("model_state_dict")
+                        or checkpoint.get("state_dict")
+                        or checkpoint
+                    )
                 else:
-                    model.load_state_dict(checkpoint)
-                    
-            model.eval()
+                    state_dict = checkpoint
+
+                if hasattr(model, "load_state_dict") and callable(model.load_state_dict):
+                    model.load_state_dict(state_dict)
+                elif hasattr(model, "load_model") and callable(model.load_model):
+                    model.load_model(ckpt_path)
+
+            if hasattr(model, "eval") and callable(model.eval):
+                model.eval()
+            elif hasattr(model, "flownet") and hasattr(model.flownet, "eval"):
+                model.flownet.eval()
+
             self.model = model
             
         except Exception as e:
