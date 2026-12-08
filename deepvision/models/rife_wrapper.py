@@ -102,72 +102,77 @@ class RIFEInterpolator:
 
     @torch.inference_mode()
     def interpolate(self, img0: torch.Tensor, img1: torch.Tensor, t: float = 0.5) -> torch.Tensor:
-        """Interpolate a single intermediate frame between img0 and img1.
-
-        Args:
-            img0, img1: Tensors with shape (1,3,H,W), RGB, float32, range [0,1]
-            t: a float in [0,1] where 0.5 is the middle frame
-        Returns:
-            Tensor with shape (1,3,H,W), RGB in [0,1]
-        """
         if self.model is None:
             raise RuntimeError("Model not loaded. Call load_pretrained() first.")
-            
-        # Move input tensors to the configured computing device
+
         img0 = img0.to(self.device)
         img1 = img1.to(self.device)
-        
-        # 1. Handle Dummy Interpolator separately (supports explicit time tensor 't')
+
         if isinstance(self.model, DummyAverageInterpolator):
             t_tensor = torch.tensor([t], dtype=torch.float32, device=self.device)
             out = self.model.forward(img0, img1, t_tensor)
-        else:
-            out = None
-            tried_methods = []
-            
-            # 2. Try standard RIFE execution methods dynamically
-            for method_name in ['inference', 'update', 'forward']:
-                if hasattr(self.model, method_name):
-                    method = getattr(self.model, method_name)
-                    if callable(method):
-                        try:
-                            tried_methods.append(method_name)
-                            # Attempt execution with scale parameter
-                            out = method(img0, img1, scale=1)
-                            break
-                        except TypeError:
-                            try:
-                                # Fallback execution without scale parameter
-                                out = method(img0, img1)
-                                break
-                            except Exception:
-                                pass
-                        except Exception:
-                            pass
+            return out.clamp(0.0, 1.0)
 
-            # 3. Check inner sub-modules (e.g., .net, .flownet) if the main model method failed
-            if out is None:
-                for sub_attr in ['net', 'flownet', 'model']:
-                    if hasattr(self.model, sub_attr):
-                        sub_model = getattr(self.model, sub_attr)
-                        for method_name in ['inference', 'forward', 'update']:
-                            if hasattr(sub_model, method_name):
-                                try:
-                                    tried_methods.append(f"{sub_attr}.{method_name}")
-                                    out = getattr(sub_model, method_name)(img0, img1)
-                                    break
-                                except Exception:
-                                    pass
-                        if out is not None:
-                            break
+        def _extract_frame(res):
+            if isinstance(res, torch.Tensor):
+                return res
+            if isinstance(res, (tuple, list)):
+                for item in reversed(res):
+                    if isinstance(item, torch.Tensor) and item.ndim == 4 and item.shape[1] == 3:
+                        return item
+                for item in reversed(res):
+                    if isinstance(item, torch.Tensor):
+                        return item
+            return None
 
-            # 4. Raise error with detailed diagnostics if all methods fail
-            if out is None:
-                available_attrs = [attr for attr in dir(self.model) if not attr.startswith('_')]
-                raise RuntimeError(
-                    f"Could not find a working execution method on RIFE model. "
-                    f"Tried methods: {tried_methods}. Available attributes: {available_attrs}"
-                )
+        imgs = torch.cat((img0, img1), dim=1)
+        errors = []
 
-        # Ensure valid pixel value range [0, 1] and return the output tensor
-        return out.clamp(0.0, 1.0)
+        # 1. Try Practical_RIFE Model.update(imgs, training=False)
+        if hasattr(self.model, "update") and callable(self.model.update):
+            for call_fn in (
+                lambda: self.model.update(imgs, training=False),
+                lambda: self.model.update(imgs),
+            ):
+                try:
+                    frame = _extract_frame(call_fn())
+                    if frame is not None:
+                        return frame.clamp(0.0, 1.0)
+                except Exception as e:
+                    errors.append(f"update: {e}")
+
+        # 2. Try flownet directly with concatenated input and timestep
+        flownet = getattr(self.model, "flownet", None)
+        if flownet is not None and callable(flownet):
+            for call_fn in (
+                lambda: flownet(imgs, timestep=t, scale=[4, 2, 1]),
+                lambda: flownet(imgs, t, [4, 2, 1]),
+                lambda: flownet(imgs),
+            ):
+                try:
+                    frame = _extract_frame(call_fn())
+                    if frame is not None:
+                        return frame.clamp(0.0, 1.0)
+                except Exception as e:
+                    errors.append(f"flownet: {e}")
+
+        # 3. Fallback to standard inference / forward methods
+        for method_name in ("inference", "forward"):
+            method = getattr(self.model, method_name, None)
+            if callable(method):
+                for call_fn in (
+                    lambda m=method: m(img0, img1, scale=1),
+                    lambda m=method: m(img0, img1),
+                    lambda m=method: m(imgs),
+                ):
+                    try:
+                        frame = _extract_frame(call_fn())
+                        if frame is not None:
+                            return frame.clamp(0.0, 1.0)
+                    except Exception as e:
+                        errors.append(f"{method_name}: {e}")
+
+        available_attrs = [attr for attr in dir(self.model) if not attr.startswith("_")]
+        raise RuntimeError(
+            f"Could not execute RIFE model. Details: {' | '.join(errors)}. Available attributes: {available_attrs}"
+        )
