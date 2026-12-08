@@ -80,7 +80,8 @@ class RIFEInterpolator:
                 if hasattr(model, "load_state_dict") and callable(model.load_state_dict):
                     model.load_state_dict(state_dict)
                 elif hasattr(model, "load_model") and callable(model.load_model):
-                    model.load_model(ckpt_path)
+                    ckpt_arg = os.path.dirname(ckpt_path) if os.path.isfile(ckpt_path) else ckpt_path
+                    model.load_model(ckpt_arg)
 
             if hasattr(model, "eval") and callable(model.eval):
                 model.eval()
