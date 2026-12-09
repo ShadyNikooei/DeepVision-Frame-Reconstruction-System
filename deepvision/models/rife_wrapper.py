@@ -121,7 +121,6 @@ class RIFEInterpolator:
         imgs = torch.cat((a, b), dim=1)
 
         def _extract_rife_frame(res):
-            # Practical_RIFE Flownet returns (flow_list, mask, merged_list, ...)
             if isinstance(res, (tuple, list)) and len(res) >= 3:
                 merged = res[2]
                 if isinstance(merged, (tuple, list)) and len(merged) > 0:
@@ -130,10 +129,8 @@ class RIFEInterpolator:
                         return last_frame
                 if isinstance(merged, torch.Tensor) and merged.ndim == 4 and merged.shape[1] == 3:
                     return merged
-
             if isinstance(res, torch.Tensor) and res.ndim == 4 and res.shape[1] == 3:
                 return res
-
             if isinstance(res, (tuple, list)):
                 for item in reversed(res):
                     found = _extract_rife_frame(item)
@@ -142,30 +139,33 @@ class RIFEInterpolator:
             return None
 
         flownet = getattr(self.model, "flownet", None)
-        if flownet is not None and callable(flownet):
-            ts_tensor = torch.full(
-                (a.shape[0], 1, a.shape[2], a.shape[3]),
-                float(t),
-                device=self.device,
-                dtype=a.dtype,
-            )
-            call_variants = [
-                lambda: flownet(imgs, timestep=ts_tensor, scale=[8, 4, 2, 1, 1], training=False, distill=False),
-                lambda: flownet(imgs, timestep=float(t), scale=[8, 4, 2, 1, 1], training=False, distill=False),
-                lambda: flownet(imgs, ts_tensor, [8, 4, 2, 1, 1], False, False),
-                lambda: flownet(imgs, float(t), [8, 4, 2, 1, 1], False, False),
-            ]
-            errors = []
-            for fn in call_variants:
-                try:
-                    out = fn()
-                    frame = _extract_rife_frame(out)
-                    if frame is not None:
-                        frame = frame[:, :, :orig_h, :orig_w]
-                        return frame.clamp(0.0, 1.0)
-                except Exception as e:
-                    errors.append(str(e))
+        if flownet is None or not callable(flownet):
+            raise RuntimeError("RIFE flownet attribute is missing or not callable.")
 
-            raise RuntimeError(f"Flownet execution failed: {' | '.join(dict.fromkeys(errors))}")
+        ts_tensor = torch.full(
+            (a.shape[0], 1, a.shape[2], a.shape[3]),
+            float(t),
+            device=self.device,
+            dtype=a.dtype,
+        )
+        scale_5 = [8, 4, 2, 1, 1]
 
-        raise RuntimeError("RIFE flownet attribute is missing or not callable.")
+        call_variants = [
+            lambda: flownet(imgs, timestep=ts_tensor, scale=scale_5, training=False, distill=False),
+            lambda: flownet(imgs, timestep=float(t), scale=scale_5, training=False, distill=False),
+            lambda: flownet(imgs, ts_tensor, scale_5, False, False),
+            lambda: flownet(imgs, float(t), scale_5, False, False),
+        ]
+
+        errors = []
+        for fn in call_variants:
+            try:
+                out = fn()
+                frame = _extract_rife_frame(out)
+                if frame is not None:
+                    frame = frame[:, :, :orig_h, :orig_w]
+                    return frame.clamp(0.0, 1.0)
+            except Exception as e:
+                errors.append(str(e))
+
+        raise RuntimeError(f"Flownet execution failed: {' | '.join(dict.fromkeys(errors))}")
