@@ -13,7 +13,7 @@ import scipy.misc
 from skimage.color import rgb2yuv, yuv2rgb
 from yuv_frame_io import YUV_Read,YUV_Write
 import lpips
-loss_fn_alex = lpips.LPIPS(net='alex').cuda()
+loss_fn_alex = lpips.LPIPS(net='alex').to(torch.device('cuda' if torch.cuda.is_available() else 'cpu'))
 
 torch.distributed.init_process_group(backend="nccl", world_size=8)
 local_rank = torch.distributed.get_rank()
