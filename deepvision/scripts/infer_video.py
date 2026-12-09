@@ -42,7 +42,7 @@ def main():
     if args.use_flow:
         print("Forcing pure classical Optical Flow interpolator...")
         interpolator = OpticalFlowInterpolator().load_pretrained()
-     elif args.adaptive:
+    elif args.adaptive:
          # Legacy manual threshold switching
          print(f"Using the Adaptive Switching System (Flow / RIFE) with threshold={args.motion_threshold}...")
          interpolator = AdaptiveInterpolator(

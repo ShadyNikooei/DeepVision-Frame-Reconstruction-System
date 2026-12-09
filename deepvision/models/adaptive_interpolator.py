@@ -111,14 +111,17 @@ class AdaptiveInterpolator(torch.nn.Module):
         motion_metric = p95_motion
         motion_category = self._classify_motion_type(median_motion, p95_motion)
 
+
         # --- Smart Autonomous Decision & Execution ---
-        if motion_metric < dynamic_threshold:
+        use_classic = (motion_category == "normal") or ( motion_category == "other" and p95_motion < self.sudden_motion_thresh)
+
+        if use_classic:
             chosen_model = "Optical_Flow_Classic"
             pred_adaptive = self.flow_classic(img0, img1, t)
         else:
             chosen_model = "RIFE_Neural_Network"
             pred_adaptive = self.rife.interpolate(img0.to(self.device), img1.to(self.device), t=0.5)
-
+            
         # --- Silent File Logging ---
         with open(self.log_path, "a", encoding="utf-8") as f:
             f.write(
