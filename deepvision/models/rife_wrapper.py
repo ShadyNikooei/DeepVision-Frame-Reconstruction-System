@@ -110,69 +110,59 @@ class RIFEInterpolator:
 
         if isinstance(self.model, DummyAverageInterpolator):
             t_tensor = torch.tensor([t], dtype=torch.float32, device=self.device)
-            out = self.model.forward(img0, img1, t_tensor)
-            return out.clamp(0.0, 1.0)
+            return self.model.forward(img0, img1, t_tensor).clamp(0.0, 1.0)
+
+        _, _, orig_h, orig_w = img0.shape
+        pad_h = (64 - orig_h % 64) % 64
+        pad_w = (64 - orig_w % 64) % 64
+
+        a = torch.nn.functional.pad(img0, (0, pad_w, 0, pad_h), mode="replicate") if (pad_h or pad_w) else img0
+        b = torch.nn.functional.pad(img1, (0, pad_w, 0, pad_h), mode="replicate") if (pad_h or pad_w) else img1
+        imgs = torch.cat((a, b), dim=1)
 
         def _extract_frame(res):
             if isinstance(res, torch.Tensor):
-                return res
+                if res.ndim == 4 and res.shape[1] == 3:
+                    return res
+                return None
             if isinstance(res, (tuple, list)):
                 for item in reversed(res):
-                    if isinstance(item, torch.Tensor) and item.ndim == 4 and item.shape[1] == 3:
-                        return item
-                for item in reversed(res):
-                    if isinstance(item, torch.Tensor):
-                        return item
+                    found = _extract_frame(item)
+                    if found is not None:
+                        return found
             return None
 
-        imgs = torch.cat((img0, img1), dim=1)
+        flownet = getattr(self.model, "flownet", None)
         errors = []
 
-        # 1. Try Practical_RIFE Model.update(imgs, training=False)
-        if hasattr(self.model, "update") and callable(self.model.update):
-            for call_fn in (
-                lambda: self.model.update(imgs, training=False),
-                lambda: self.model.update(imgs),
-            ):
-                try:
-                    frame = _extract_frame(call_fn())
-                    if frame is not None:
-                        return frame.clamp(0.0, 1.0)
-                except Exception as e:
-                    errors.append(f"update: {e}")
-
-        # 2. Try flownet directly with concatenated input and timestep
-        flownet = getattr(self.model, "flownet", None)
         if flownet is not None and callable(flownet):
-            for call_fn in (
-                lambda: flownet(imgs, timestep=t, scale=[4, 2, 1]),
-                lambda: flownet(imgs, t, [4, 2, 1]),
+            ts_tensor = torch.full((a.shape[0], 1, a.shape[2], a.shape[3]), float(t), device=self.device, dtype=a.dtype)
+            candidates = [
                 lambda: flownet(imgs),
-            ):
+                lambda: flownet(imgs, t),
+                lambda: flownet(imgs, ts_tensor),
+                lambda: flownet(imgs, scale=[4, 2, 1], timestep=t),
+                lambda: flownet(imgs, scale=[4, 2, 1], timestep=ts_tensor),
+            ]
+            for fn in candidates:
                 try:
-                    frame = _extract_frame(call_fn())
+                    frame = _extract_frame(fn())
                     if frame is not None:
+                        frame = frame[:, :, :orig_h, :orig_w]
                         return frame.clamp(0.0, 1.0)
                 except Exception as e:
-                    errors.append(f"flownet: {e}")
+                    errors.append(str(e))
 
-        # 3. Fallback to standard inference / forward methods
         for method_name in ("inference", "forward"):
             method = getattr(self.model, method_name, None)
             if callable(method):
-                for call_fn in (
-                    lambda m=method: m(img0, img1, scale=1),
-                    lambda m=method: m(img0, img1),
-                    lambda m=method: m(imgs),
-                ):
+                for fn in (lambda m=method: m(a, b), lambda m=method: m(imgs)):
                     try:
-                        frame = _extract_frame(call_fn())
+                        frame = _extract_frame(fn())
                         if frame is not None:
+                            frame = frame[:, :, :orig_h, :orig_w]
                             return frame.clamp(0.0, 1.0)
                     except Exception as e:
                         errors.append(f"{method_name}: {e}")
 
-        available_attrs = [attr for attr in dir(self.model) if not attr.startswith("_")]
-        raise RuntimeError(
-            f"Could not execute RIFE model. Details: {' | '.join(errors)}. Available attributes: {available_attrs}"
-        )
+        raise RuntimeError(f"Could not execute RIFE model. Errors: {' | '.join(dict.fromkeys(errors))}")
