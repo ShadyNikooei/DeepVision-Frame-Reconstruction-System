@@ -34,7 +34,7 @@ class AdaptiveInterpolator(torch.nn.Module):
         log_path: str = "results/switching_decisions.txt",
         win_size: int = 15,
         k: float = 1.5,
-        alpha: float = 0.5,
+        alpha: float = 0.75,
         max_disp_cap: float = 120.0,
         min_median_floor: float = 0.5,
     ):
