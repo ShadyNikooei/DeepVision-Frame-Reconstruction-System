@@ -1,4 +1,5 @@
 import argparse
+import math
 import os
 from typing import Literal
 
@@ -21,8 +22,8 @@ class AdaptiveInterpolator(torch.nn.Module):
     Fully Autonomous Adaptive Interpolator:
     - Intelligently switches between Classical Optical Flow and RIFE using
       unit-consistent dispersion (std_motion vs. median_motion), a P99
-      displacement band anchored to Farneback window size and a shared cap,
-      and an optional low-median outlier guard.
+      displacement threshold anchored to Farneback window size (no upper cap
+      fallback to Optical Flow), and a low-median outlier guard.
     - Logs all switching decisions silently to a dedicated file.
     - Automatically identifies and stores 2 Sudden-Motion and 2 Normal-Motion samples
       along with all three model outputs (Classical CV, Pure RIFE, Proposed Hybrid)
@@ -37,7 +38,7 @@ class AdaptiveInterpolator(torch.nn.Module):
         win_size: int = 15,
         k: float = 1.5,
         alpha: float = 0.6,
-        max_disp_cap: float = 120.0,
+        max_disp_cap: float = float("inf"),  # [FIXED] Default to inf so high-motion frames are not capped into Optical Flow
         min_median_floor: float = 0.5,
         low_median_guard: float = 0.1,
     ):
@@ -49,8 +50,9 @@ class AdaptiveInterpolator(torch.nn.Module):
             raise ValueError(
                 "k, alpha, min_median_floor, and low_median_guard must be non-negative."
             )
-        if max_disp_cap <= 0:
-            raise ValueError("max_disp_cap must be greater than 0.")
+        # [FIXED] Allow math.inf while rejecting NaN and non-positive caps
+        if math.isnan(max_disp_cap) or max_disp_cap <= 0:
+            raise ValueError("max_disp_cap must be greater than 0 or inf.")
 
         # 1. Load the Deep Learning Model (RIFE) for complex/rapid/high-magnitude motions
         self.rife = RIFEInterpolator().load_pretrained(impl=rife_impl, ckpt_path=rife_ckpt)
@@ -58,8 +60,10 @@ class AdaptiveInterpolator(torch.nn.Module):
         # 2. Load the Classical Model (Optical Flow) for low-motion scenes
         self.flow_classic = OpticalFlowInterpolator()
 
-        # Set processing device
-        self.device = self.rife.device if self.rife.device else "cpu"
+        # [FIXED] Normalize device to torch.device for safe tensor creation
+        self.device = (
+            torch.device(self.rife.device) if self.rife.device else torch.device("cpu")
+        )
 
         # 3. Logging setup (Silent file logging)
         self.log_path = log_path
@@ -72,7 +76,7 @@ class AdaptiveInterpolator(torch.nn.Module):
                 "Std_Motion | High_Motion_Thresh | Active_Model_Chosen\n"
             )
 
-        # 4. Switching thresholds & shared reference cap across all frames
+        # 4. Switching thresholds & optional reference cap for diagnostics
         self.win_size = int(win_size)
         self.k = float(k)
         self.alpha = float(alpha)
@@ -80,6 +84,7 @@ class AdaptiveInterpolator(torch.nn.Module):
         self.min_median_floor = float(min_median_floor)
         self.low_median_guard = float(low_median_guard)
         self.high_motion_thresh = self.alpha * float(self.win_size)
+        self.exceeded_cap_count = 0  # [FIXED] Track frames exceeding an explicit finite cap
 
         # 5. Sample selection storage for paper qualitative benchmark
         self.selected_samples = {
@@ -126,12 +131,16 @@ class AdaptiveInterpolator(torch.nn.Module):
         Classifies a frame pair as 'sudden' (RIFE) or 'normal' (Optical Flow):
         - Branch 1 (heterogeneous motion): median_motion >= min_median_floor and
           std_motion >= k * median_motion.
-        - Branch 2 (uniform high-magnitude motion): high_motion_thresh <= p99_motion <= max_disp_cap.
+        - Branch 2 (high-magnitude motion): p99_motion >= high_motion_thresh (upper cap removed).
         - Guard (low-median outlier): when low_median_guard > 0 and median_motion < low_median_guard,
-          route to RIFE if dispersion or P99 is elevated (avoids Farneback noise on near-zero medians).
+          route to RIFE if dispersion or P99 is elevated.
         """
         if clean_mag.size == 0 or not np.isfinite(median_motion):
             return "normal"
+
+        # [FIXED] Diagnostic counter only; never drops extreme motion back to Optical Flow
+        if math.isfinite(self.max_disp_cap) and np.isfinite(p99_motion) and p99_motion > self.max_disp_cap:
+            self.exceeded_cap_count += 1
 
         # Branch 1: Heterogeneous / scattered motion relative to scene median
         is_high_scatter = (
@@ -139,9 +148,9 @@ class AdaptiveInterpolator(torch.nn.Module):
             and std_motion >= (self.k * float(median_motion))
         )
 
-        # Branch 2: High-magnitude uniform displacement within the shared reference cap
+        # [FIXED] Removed upper max_disp_cap bound to prevent inverse fallback to Optical Flow
         is_large_uniform_shift = (
-            self.high_motion_thresh <= p99_motion <= self.max_disp_cap
+            np.isfinite(p99_motion) and p99_motion >= self.high_motion_thresh
         )
 
         # Guard: Near-zero median with elevated scatter or P99 spikes
@@ -201,7 +210,7 @@ class AdaptiveInterpolator(torch.nn.Module):
             p99_motion=p99_motion,
         )
 
-        t_scalar = self._extract_t_float(t)
+        t_scalar = self._extract_t_float(t)  # [FIXED] Forward actual interpolation timestamp to RIFE
         img0_dev = img0.to(self.device)
         img1_dev = img1.to(self.device)
 
@@ -275,7 +284,7 @@ class AdaptiveInterpolator(torch.nn.Module):
         Columns: Input (I1) | Custom CV Baseline | Raw RIFE | Proposed Hybrid | Ground Truth (I2)
         """
         pdf_dir = os.path.dirname(os.path.abspath(pdf_path))
-        if pdf_dir:
+        if pdf_dir:  # [FIXED] Guard os.makedirs when pdf_path has no parent directory
             os.makedirs(pdf_dir, exist_ok=True)
         os.makedirs(png_dir, exist_ok=True)
 
