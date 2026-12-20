@@ -1,3 +1,4 @@
+import argparse
 import os
 from typing import Literal
 import torch
@@ -293,3 +294,43 @@ class AdaptiveInterpolator(torch.nn.Module):
                 plt.savefig(png_file, dpi=300, bbox_inches="tight")
                 pdf.savefig(fig, bbox_inches="tight")
                 plt.close(fig)
+
+
+def analyze_p99_log(log_path: str = "results/switching_decisions.txt") -> dict[str, float]:
+    """Parses the switching log and prints P99 distribution percentiles."""
+    p99_values = []
+    with open(log_path, "r", encoding="utf-8") as f:
+        next(f, None)  # skip header
+        for line in f:
+            parts = [p.strip() for p in line.split("|")]
+            if len(parts) >= 3:
+                try:
+                    val = float(parts[2])
+                except ValueError:
+                    continue
+                if np.isfinite(val):
+                    p99_values.append(val)
+
+    if not p99_values:
+        print(f"No valid P99 entries found in {log_path}.")
+        return {}
+
+    arr = np.array(p99_values, dtype=np.float32)
+    percentiles = [50, 90, 95, 99, 99.5, 100]
+    summary = {}
+    for q in percentiles:
+        value = float(np.percentile(arr, q))
+        summary[f"P{q}"] = value
+        print(f"P{q}: {value:.2f}")
+    return summary
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description="Analyze P99 motion log from AdaptiveInterpolator.")
+    parser.add_argument(
+        "--log-path",
+        default="results/switching_decisions.txt",
+        help="Path to switching_decisions.txt",
+    )
+    args = parser.parse_args()
+    analyze_p99_log(args.log_path)
