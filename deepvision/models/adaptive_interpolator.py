@@ -36,13 +36,14 @@ class AdaptiveInterpolator(torch.nn.Module):
         k: float = 1.5,
         alpha: float = 0.5,
         max_disp_cap: float = 120.0,
+        min_median_floor: float = 0.5,
     ):
         super().__init__()
 
         if win_size <= 0:
             raise ValueError("win_size must be greater than 0.")
-        if k < 0 or alpha < 0:
-            raise ValueError("k and alpha must be non-negative.")
+        if k < 0 or alpha < 0 or min_median_floor < 0:
+            raise ValueError("k, alpha, and min_median_floor must be non-negative.")
         if max_disp_cap <= 0:
             raise ValueError("max_disp_cap must be greater than 0.")
 
@@ -69,6 +70,7 @@ class AdaptiveInterpolator(torch.nn.Module):
         self.k = float(k)
         self.alpha = float(alpha)
         self.max_disp_cap = float(max_disp_cap)
+        self.min_median_floor = float(min_median_floor)
         self.high_motion_thresh = self.alpha * float(self.win_size)
 
         # 5. Sample selection storage for paper qualitative benchmark
@@ -114,7 +116,8 @@ class AdaptiveInterpolator(torch.nn.Module):
     ) -> MotionType:
         """
         Classifies a frame pair as 'sudden' (RIFE) or 'normal' (Optical Flow):
-        - Branch 1 (heterogeneous motion): std_motion >= k * median_motion (unit-consistent).
+        - Branch 1 (heterogeneous motion): median_motion >= min_median_floor and
+          std_motion >= k * median_motion (unit-consistent, guarded against noise floor).
         - Branch 2 (uniform high-magnitude motion): high_motion_thresh <= p99_motion <= max_disp_cap,
           where high_motion_thresh = alpha * win_size and max_disp_cap is a shared reference cap.
         """
@@ -122,7 +125,10 @@ class AdaptiveInterpolator(torch.nn.Module):
             return "normal"
 
         # Branch 1: Heterogeneous / scattered motion relative to scene median
-        is_high_scatter = std_motion >= (self.k * float(median_motion))
+        is_high_scatter = (
+            median_motion >= self.min_median_floor
+            and std_motion >= (self.k * float(median_motion))
+        )
 
         # Branch 2: High-magnitude uniform displacement within the shared reference cap
         is_large_uniform_shift = (
