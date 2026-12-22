@@ -1,14 +1,14 @@
 
 === THREE-WAY ACCURACY, SPEED, CPU & GPU SUMMARY ===
                 Method  Samples  PSNR_dB   SSIM  LPIPS  RIFE_Usage_%  Avg_ms_frame   FPS  Total_sec  CPU_Util_Avg_%  CPU_Util_Max_%  RAM_Peak_MB  GPU_Util_Avg_%  GPU_Util_Max_%  GPU_Mem_Avg_%  VRAM_Peak_MB
-     Pure Optical Flow     1891  22.9147 0.6835 0.2766          0.00        62.013 16.13     117.27           73.00           100.0      2611.46           31.04            60.0          14.86        461.80
-             Pure RIFE     1891  25.5106 0.7603 0.2021        100.00        26.161 38.22      49.47           70.42           100.0      2611.44           53.86            64.0          27.84        466.34
-Adaptive Hybrid (Ours)     1891  24.7513 0.7350 0.2264         69.38        71.487 13.99     135.18           71.76           100.0      2611.43           31.19            55.0          17.03        464.09
+     Pure Optical Flow     1891  22.9147 0.6835 0.2766          0.00        62.926 15.89     118.99           73.12           100.0      2763.81           31.23            60.0          14.66        460.27
+             Pure RIFE     1891  25.4594 0.7589 0.2054        100.00        29.058 34.41      54.95           70.28           100.0      2760.83           53.78            64.0          27.17        464.33
+Adaptive Hybrid (Ours)     1891  24.7172 0.7341 0.2287         69.38        74.972 13.34     141.77           72.35           100.0      2833.18           30.42            62.0          16.25        462.76
 
 === PAIRED ACCURACY DELTA (HYBRID VS BASELINES) ===
-PSNR drops vs Pure RIFE (all)      : 982/1891
-Delta PSNR on Flow-routed vs RIFE  : -2.4799 dB
-PSNR gains vs Pure Flow (all)      : 1303/1891
-Delta PSNR on RIFE-routed vs Flow  : +2.6470 dB
-Speedup vs Pure RIFE               : 0.37x
-Speedup vs Pure Flow               : 0.87x
+PSNR drops vs Pure RIFE (all)      : 987/1891
+Delta PSNR on Flow-routed vs RIFE  : -2.4242 dB
+PSNR gains vs Pure Flow (all)      : 1302/1891
+Delta PSNR on RIFE-routed vs Flow  : +2.5979 dB
+Speedup vs Pure RIFE               : 0.39x
+Speedup vs Pure Flow               : 0.84x
